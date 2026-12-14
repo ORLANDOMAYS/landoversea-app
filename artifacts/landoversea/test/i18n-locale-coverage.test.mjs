@@ -138,3 +138,26 @@ for (const file of files) {
     );
   });
 }
+
+test('login copy is translated in every locale and retains the countdown', async () => {
+  const english = await loadLocaleObject(join(localesDir, 'en.ts'));
+  for (const file of ['en.ts', ...files]) {
+    const { auth } = await loadLocaleObject(join(localesDir, file));
+    for (const key of [
+      'loginInstructions', 'requestLoginLink', 'loginLinkSent', 'checkLoginEmail',
+      'loginLinkCountdown', 'resending', 'verifyCooldown', 'validPasswordLong', 'loginUnavailable', 'verifyTitle',
+    ]) {
+      assert.ok(auth[key]?.trim(), file + ': missing auth.' + key);
+      if (file !== 'en.ts') assert.notEqual(auth[key], english.auth[key], file + ': English auth.' + key);
+    }
+    assert.equal(auth.loginLinkCountdown.split('{seconds}').length, 2, file);
+  }
+});
+
+test('login page uses translated instructions and sign-in link states', async () => {
+  const page = await readFile(new URL('../src/pages/login.tsx', import.meta.url), 'utf8');
+  for (const key of ['loginInstructions', 'requestLoginLink', 'loginLinkSent', 'checkLoginEmail', 'loginLinkCountdown']) {
+    assert.ok(page.includes("t('auth." + key + "'"), 'unused login translation: ' + key);
+  }
+  assert.doesNotMatch(page, /Email me a magic sign-in link|Sign in with the email and password/);
+});

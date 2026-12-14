@@ -57,6 +57,13 @@ const en = {
     workshops: 'Workshops',
   },
   auth: {
+    loginInstructions: 'Sign in with the email and password for your verified LandOverSEA account.',
+    requestLoginLink: 'Email me a magic sign-in link',
+    loginLinkSent: 'Sign-in link sent',
+    checkLoginEmail: 'Check your email for the sign-in link.',
+    loginLinkCountdown: 'Request another sign-in link in {seconds}s',
+    validPasswordLong: 'Password is too long',
+    loginUnavailable: 'Sign-in is temporarily unavailable. Please try again later.',
     welcomeBack: 'Welcome back',
     signIn: 'Sign In',
     signingIn: 'Signing in…',

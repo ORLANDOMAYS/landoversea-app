@@ -3,18 +3,30 @@ import { useLocation, Link } from 'wouter';
 import { z } from 'zod';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Form, FormControl, FormField, FormItem, FormMessage } from '@/components/ui/form';
+import { Form, FormControl, FormField, FormItem, useFormField } from '@/components/ui/form';
 import { useToast } from '@/hooks/use-toast';
 import { Loader2, Lock, Mail } from 'lucide-react';
-import { useI18n } from '@/i18n';
-import { getSupabase, supabaseConfigurationError } from '@/lib/supabase';
+import { useI18n, type TranslationKey } from '@/i18n';
+import { getSupabase } from '@/lib/supabase';
 import { buildAuthCallbackUrl, getAuthCallbackOrigin, validateSameAppDestination } from '@/lib/auth-flow';
 import { getEmailRetryAfter } from '@/lib/password-recovery';
 import BrandLogo from '@/components/brand/BrandLogo';
 
+// Store keys so a visible validation error follows language changes.
+function LoginMessage() {
+  const { error, formMessageId } = useFormField();
+  const { t } = useI18n();
+  if (!error?.message) return null;
+  return (
+    <p id={formMessageId} role="alert" className="text-destructive text-xs font-medium">
+      {t(error.message as TranslationKey)}
+    </p>
+  );
+}
+
 const loginSchema = z.object({
-  email: z.string().trim().email('Please enter a valid email').max(320, 'Email is too long'),
-  password: z.string().min(8, 'Password must be at least 8 characters').max(128, 'Password is too long'),
+  email: z.string().trim().email('auth.validEmail').max(320, 'auth.validEmailLong'),
+  password: z.string().min(8, 'auth.validPasswordMin').max(128, 'auth.validPasswordLong'),
 });
 
 export default function Login() {
@@ -68,9 +80,12 @@ export default function Login() {
       if (error) throw error;
       setLocation(next ?? '/discover', { replace: true });
     } catch (error) {
-      const message = error instanceof Error ? error.message : supabaseConfigurationError;
+      const code = (error as { code?: string } | null)?.code;
+      const message = code === 'invalid_credentials' ? 'auth.loginError'
+        : code === 'email_not_confirmed' ? 'auth.verifyTitle'
+        : 'auth.loginUnavailable';
       form.setError('email', { type: 'server', message });
-      toast({ title: t('auth.loginFailed'), description: message, variant: 'destructive' });
+      toast({ title: t('auth.loginFailed'), description: t(message), variant: 'destructive' });
     } finally {
       passwordInFlight.current = false;
       setSending(false);
@@ -105,17 +120,13 @@ export default function Login() {
       if (error) throw error;
       setMagicLinkSent(true);
       setMagicLinkCooldown(60);
-      toast({ title: 'Magic link sent', description: 'Check your email for your sign-in link.' });
+      toast({ title: t('auth.loginLinkSent'), description: t('auth.checkLoginEmail') });
     } catch (error) {
       const emailRetryAfter = getEmailRetryAfter(error);
       if (emailRetryAfter > 0) setMagicLinkCooldown(emailRetryAfter);
-      const message = emailRetryAfter > 0
-        ? t('auth.verifyCooldown')
-        : error instanceof Error
-          ? error.message
-          : supabaseConfigurationError;
+      const message = emailRetryAfter > 0 ? 'auth.verifyCooldown' : 'auth.loginUnavailable';
       form.setError('email', { type: 'server', message });
-      toast({ title: t('auth.loginFailed'), description: message, variant: 'destructive' });
+      toast({ title: t('auth.loginFailed'), description: t(message), variant: 'destructive' });
     } finally {
       magicLinkInFlight.current = false;
       setSendingMagicLink(false);
@@ -123,7 +134,7 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-[100dvh] flex flex-col items-center p-6 relative overflow-x-hidden overflow-y-auto">
+    <div data-i18n-skip className="min-h-[100dvh] flex flex-col items-center p-6 relative overflow-x-hidden overflow-y-auto">
       {/* Nebula blobs */}
       <div className="absolute top-[-10%] left-[-10%] w-96 h-96 rounded-full opacity-20 blur-3xl animate-pulse pointer-events-none" style={{ background: 'rgba(255,45,122,0.6)' }} />
       <div className="absolute bottom-[-10%] right-[-10%] w-96 h-96 rounded-full opacity-20 blur-3xl animate-pulse pointer-events-none" style={{ background: 'rgba(139,92,246,0.6)', animationDelay: '1s' }} />
@@ -141,11 +152,11 @@ export default function Login() {
         <div className="glass rounded-2xl p-6 w-full mt-8">
           <h2 className="font-serif text-2xl text-foreground mb-5">{t('auth.welcomeBack')}</h2>
           <p className="text-sm text-muted-foreground -mt-3 mb-5">
-            Sign in with the email and password for your verified LandOverSEA account.
+            {t('auth.loginInstructions')}
           </p>
 
           <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+            <form noValidate onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
               <FormField
                 control={form.control}
                 name="email"
@@ -167,7 +178,7 @@ export default function Login() {
                         />
                       </div>
                     </FormControl>
-                    <FormMessage className="text-destructive text-xs font-medium" />
+                    <LoginMessage />
                   </FormItem>
                 )}
               />
@@ -192,7 +203,7 @@ export default function Login() {
                         />
                       </div>
                     </FormControl>
-                    <FormMessage className="text-destructive text-xs font-medium" />
+                    <LoginMessage />
                   </FormItem>
                 )}
               />
@@ -215,18 +226,18 @@ export default function Login() {
             data-testid="button-login-magic-link"
             onClick={requestMagicLink}
             disabled={sending || sendingMagicLink || magicLinkCooldown > 0}
-            className="glass mt-3 flex h-11 w-full items-center justify-center rounded-xl text-sm font-semibold text-foreground hover:bg-muted/70 disabled:text-muted-foreground"
+            className="glass mt-3 flex min-h-11 px-3 py-2 w-full items-center justify-center rounded-xl text-sm font-semibold text-foreground hover:bg-muted/70 disabled:text-muted-foreground"
           >
-            {sendingMagicLink ? <Loader2 className="me-2 h-4 w-4 animate-spin" /> : <Mail className="me-2 h-4 w-4" />}
+            {sendingMagicLink ? <Loader2 className="me-2 h-4 w-4 shrink-0 animate-spin" /> : <Mail className="me-2 h-4 w-4 shrink-0" />}
             {sendingMagicLink
-              ? 'Sending…'
+              ? t('auth.resending')
               : magicLinkCooldown > 0
-                ? `Request another sign-in link in ${magicLinkCooldown}s`
-                : 'Email me a magic sign-in link'}
+                ? t('auth.loginLinkCountdown', { seconds: magicLinkCooldown })
+                : t('auth.requestLoginLink')}
           </button>
           {magicLinkSent && (
             <p role="status" className="mt-2 text-center text-xs text-muted-foreground">
-              Check your email for the sign-in link.
+              {t('auth.checkLoginEmail')}
             </p>
           )}
 
